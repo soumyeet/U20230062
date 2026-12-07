@@ -1,22 +1,19 @@
+"""common.py - shared loaders. Put next to the hw4 'data/' folder (or set DATA_DIR)."""
 import os
 import numpy as np
 import pandas as pd
 
 def _find_data_dir():
     here = os.path.dirname(os.path.abspath(__file__))
-    cands = [
-        os.environ.get("DATA_DIR"),
-        os.path.join(here, "data"),
-        os.path.join(here, "hw4", "data"),
-        os.path.join(os.getcwd(), "data"),
-        os.path.join(os.getcwd(), "hw4", "data"),
-    ]
+    cands = [os.environ.get("DATA_DIR"),
+             os.path.join(here, "data"), os.path.join(here, "hw4", "data"),
+             os.path.join(os.getcwd(), "data"), os.path.join(os.getcwd(), "hw4", "data")]
     for p in cands:
         if p and os.path.exists(os.path.join(p, "holdings.csv")):
             return p
     raise FileNotFoundError(
-        "Can't find data/holdings.csv. Unzip hw4.zip so that a 'data' folder sits next to common.py "
-        "(or set DATA_DIR=/full/path/to/data). Searched: " + ", ".join(p for p in cands if p))
+        "Can't find data/holdings.csv. Put the 'data' folder (from hw4.zip) next to common.py, "
+        "or set DATA_DIR=/full/path/to/data. Searched: " + ", ".join(p for p in cands if p))
 
 DATA_DIR = _find_data_dir()
 CUTOFF = "2026-03-02"          # handout: only holdings public by this date
@@ -25,7 +22,7 @@ SEED = 0
 
 def load():
     h = pd.read_csv(f"{DATA_DIR}/holdings.csv")
-    c = pd.read_csv(f"{DATA_DIR}/companies.csv")
+    c = pd.read_csv(f"{DATA_DIR}/companies.csv", keep_default_na=False)   # blank ticker / "NA" stay strings
     m = pd.read_csv(f"{DATA_DIR}/manager_info.csv")
     f = pd.read_csv(f"{DATA_DIR}/filings.csv")
     h = h[h.filing_date <= CUTOFF].copy()          # hard cutoff, always applied

@@ -1,16 +1,23 @@
+
 import os, re, sys, time, json, html
-import urllib.request, urllib.error
+import urllib.request, urllib.error, ssl
 import pandas as pd
+try:
+    import certifi
+    CTX = ssl.create_default_context(cafile=certifi.where())
+except Exception:
+    CTX = ssl.create_default_context()
 from common import load, CUTOFF, DATA_DIR
 
 UA = os.environ.get("SEC_UA")
 if not UA or "@" not in UA:
-    sys.exit('Set your identity first:  export SEC_UA="Soumya Pandey soumya.pandey.ug23@plaksha.edu.in"')
+    sys.exit('Set your identity first:  export SEC_UA="Your Name your.email@domain.com"')
 CACHE = "edgar_cache"; os.makedirs(CACHE, exist_ok=True)
 PROSPECTUS = ["S-1/A", "S-1", "F-1/A", "F-1"]
 ANNUAL = ["10-K", "10-K405", "20-F", "40-F"]
 MAXCHARS = 12000
 
+ERRORS = {}
 def get(url, binary=False):
     key = os.path.join(CACHE, re.sub(r"[^A-Za-z0-9]", "_", url)[-180:])
     if os.path.exists(key):
@@ -19,13 +26,15 @@ def get(url, binary=False):
         try:
             time.sleep(0.2)                                   # ~5 req/s
             req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Encoding": "identity"})
-            data = urllib.request.urlopen(req, timeout=60).read()
+            data = urllib.request.urlopen(req, timeout=60, context=CTX).read()
             open(key, "wb").write(data); return data
         except urllib.error.HTTPError as e:
             if e.code in (429, 503): time.sleep(5 * (attempt + 1)); continue
-            if e.code == 404: return None
-            raise
-        except Exception:
+            ERRORS[url] = f"HTTP {e.code}"; print(f"   ! HTTP {e.code} for {url}")
+            return None
+        except Exception as e:
+            ERRORS[url] = repr(e)
+            if attempt == 3: print(f"   ! {type(e).__name__}: {e} for {url}")
             time.sleep(3 * (attempt + 1))
     return None
 
@@ -82,7 +91,9 @@ def main():
                 if raw:
                     rec.update(form=d["form"], filing_date=d["date"], url=url, text=business_text(html_to_text(raw)))
         out.append(rec)
-        print(f"{n:3d}/{len(c)} {r.ticker:6s} sic={rec['sic']} form={rec['form']} date={rec['filing_date']} chars={len(rec['text'])}")
+        if n == 5 and all(o["sic"] is None for o in out):
+            sys.exit("First 5 companies all failed (see '!' lines above). Fix that first - usually SSL certificates or the SEC_UA value.")
+        print(f"{n:3d}/{len(c)} {str(r.ticker):6s} sic={rec['sic']} form={rec['form']} date={rec['filing_date']} chars={len(rec['text'])}")
     pd.DataFrame(out).to_csv("edgar_text.csv", index=False)
     print("wrote edgar_text.csv; companies with no text:", sum(1 for o in out if not o['text']))
 

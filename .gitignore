@@ -1,0 +1,3 @@
+__pycache__/
+*.pyc
+edgar_cache/
